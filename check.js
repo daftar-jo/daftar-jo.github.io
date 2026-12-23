@@ -14,7 +14,7 @@
   function g(x) { return String(+x.toFixed(2)); }
   function bad(m) { var e = new Error(m); e.user = true; return e; }
 
-  function read(XLSX, bytes) {
+  function read(XLSX, bytes, name) {
     var resaved = bytes[0] === 0x50 && bytes[1] === 0x4B;   // xlsx: انحفظ من جديد بالإكسل
     var ws;
     try { var wb = XLSX.read(bytes, { type: 'array' }); ws = wb.Sheets[wb.SheetNames[2]]; } catch (e) { ws = null; }
@@ -32,11 +32,11 @@
     }
     var cls = before('الصف'), sec = before('الشعبة'), subj = before('المادة الدراسية');
     var names = { 'اسم الطالب': 'name', 'الرقم المتسلسل': 'seq', 'تقييم أول': 'e1', 'تقييم ثاني': 'e2', 'نهائي': 'f' };
-    var cols = {}, pct = null, first = -1;
+    var cols = {}, pct = null, first = -1, sem = /S2(?!\d)/.test(name || '') ? 2 : 1;
     for (var r = 0; r < Math.min(20, grid.length); r++) {
       grid[r].forEach(function (v, c) {
         if (names[v]) cols[names[v]] = c;
-        if (v.indexOf('نتيجة الفصل') === 0) cols.total = c;
+        if (v.indexOf('نتيجة الفصل') === 0) { cols.total = c; sem = v.slice(0, 22).indexOf('الثاني') >= 0 ? 2 : 1; }
       });
       var filled = grid[r].filter(Boolean);
       if ('f' in cols && filled.length && filled.every(function (v) { return /^\d+(\.\d+)?%?$/.test(v); })) {
@@ -57,10 +57,11 @@
         total: 'total' in cols ? num(row[cols.total]) : null });
     });
     if (!students.length) throw bad('الملف ما فيه أسماء طلاب.');
-    var c = { cls: cls, sec: sec, subj: subj, students: students, resaved: resaved, w: parts.map(function (p) { return p / whole; }) };
+    var c = { cls: cls, sec: sec, subj: subj, students: students, resaved: resaved, sem: sem, w: parts.map(function (p) { return p / whole; }) };
     c.full = guessFull(whole, c);
     c.pages = Math.ceil(students.length / PER_PAGE);
-    c.key = [subj, cls, sec].concat(students.map(function (s) { return s.name; })).join('|');
+    c.group = [subj, cls, sec].join('|');
+    c.key = [subj, cls, sec, sem].concat(students.map(function (s) { return s.name; })).join('|');
     return c;
   }
 
@@ -101,6 +102,40 @@
     return out;
   }
 
-  root.Ajyal = { read: read, check: check, MAX_PAGES: 22 };
+  function norm(name) {
+    return name.replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').split(/\s+/).filter(Boolean).join(' ');
+  }
+  function names(c) {
+    var seen = {};
+    return c.students.map(function (s) { var n = norm(s.name); seen['$' + n] = (seen['$' + n] || 0) + 1; return { id: n + '#' + seen['$' + n], n: n, name: s.name }; });
+  }
+  // مثل combine بملف build.py: بيجمع ملف الفصل الثاني مع شعبته. بيرجع {pages, lonely:[{c, name, sem}]}
+  function combine(list) {
+    var out = list.filter(function (c) { return c.sem === 1; }).map(function (c) { return { a: c }; }), lonely = [], pages = 0;
+    list.filter(function (c) { return c.sem === 2; }).forEach(function (b) {
+      var mine = {}, best = null, top = 0;
+      names(b).forEach(function (x) { mine['$' + x.n] = 1; });
+      out.forEach(function (g) {
+        if (!g.a || g.b || g.a.group !== b.group) return;
+        var u = {}; names(g.a).forEach(function (x) { if (mine['$' + x.n]) u['$' + x.n] = 1; });
+        var n = Object.keys(u).length;
+        if (n > top) { top = n; best = g; }
+      });
+      if (best) best.b = b; else out.push({ b: b });
+    });
+    out.forEach(function (g) {
+      var n = (g.a || g.b).students.length;
+      if (g.a && g.b) {
+        var one = names(g.a), two = names(g.b), ia = {}, ib = {};
+        one.forEach(function (x) { ia['$' + x.id] = 1; }); two.forEach(function (x) { ib['$' + x.id] = 1; });
+        one.forEach(function (x) { if (!ib['$' + x.id]) lonely.push({ c: g.a, name: x.name, sem: 1 }); });
+        two.forEach(function (x) { if (!ia['$' + x.id]) { n++; lonely.push({ c: g.a, name: x.name, sem: 2 }); } });
+      }
+      pages += Math.ceil(n / PER_PAGE);
+    });
+    return { pages: pages, lonely: lonely, classes: out.length };
+  }
+
+  root.Ajyal = { combine: combine, read: read, check: check, MAX_PAGES: 22 };
   if (typeof module !== 'undefined') module.exports = root.Ajyal;
 })(typeof window !== 'undefined' ? window : globalThis);

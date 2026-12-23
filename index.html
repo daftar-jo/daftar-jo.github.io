@@ -22,6 +22,8 @@ button:disabled{background:#9ab}
 .ok{background:#e3f6e6;color:#14602a}.err{background:#fde7e7;color:#8a1c1c}.work{background:#eef3fb}
 .hp{display:none}
 .agree{display:flex;gap:8px;align-items:flex-start;font-weight:normal;margin-top:16px}.agree input{width:20px;height:20px;flex:none;margin:0}
+.side{display:flex;gap:8px;margin-top:4px}.side[hidden]{display:none}.side input{flex:1;min-width:0}.side button{width:auto;flex:none;margin:0;padding:9px 14px;font-size:15px}
+#mailstate.good{color:#14602a;font-weight:bold}#mailstate.no{color:#8a1c1c}
 #files{display:none}
 #add{display:block;margin:0;padding:12px;border:2px dashed #1b6ec2;border-radius:8px;color:#1b6ec2;text-align:center;font-size:16px;cursor:pointer;background:#f5f9ff}
 #list{list-style:none;margin:8px 0 0;padding:0}
@@ -64,14 +66,15 @@ button:disabled{background:#9ab}
  <div><label>حجم الخط (12-19)</label><input id="size" type="number" min="12" max="19" value="16"></div>
 </div>
 <label>رقم واتساب للتواصل *</label><input id="phone" required maxlength="20" inputmode="tel" placeholder="07xxxxxxxx">
-<label>البريد الإلكتروني *</label><input id="email" type="email" required maxlength="100" dir="ltr" placeholder="name@gmail.com">
-<div class="hint">اكتبه صح، عليه بتوصلك ملفات الطباعة.</div>
+<label>البريد الإلكتروني *</label><div class="side"><input id="email" type="email" required maxlength="100" dir="ltr" placeholder="name@gmail.com"><button type="button" id="sendcode">إرسال رمز</button></div>
+<div id="codebox" class="side" hidden><input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="الرمز من 6 أرقام"><button type="button" id="checkcode">تأكيد</button></div>
+<div class="hint" id="mailstate">اكتب إيميلك واضغط «إرسال رمز»، وبيوصلك رمز عليه عشان نتأكد إنه صحيح.</div>
 <label>ملفات العلامات من أجيال (xls) *</label>
 <label id="add" for="files">➕ إضافة ملفات</label>
 <input id="files" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple>
 <ul id="list"></ul>
 <div id="notes"></div>
-<div class="hint" id="count">ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).</div>
+<div class="hint" id="count">ضيف ملفات كل الشعب، مع بعض أو واحد واحد. وإذا خلص الفصل الثاني، ضيف ملفات الفصلين مع بعض وبيطلعوا بنفس الدفتر.</div>
 <input class="hp" id="website" tabindex="-1" autocomplete="off">
 <label class="agree"><input type="checkbox" id="consent" required> أنا مخوّل باستخدام هاي البيانات، وموافق على استخدامها لعمل دفتري بس.</label>
 <button id="go" type="submit">إرسال الطلب</button>
@@ -89,6 +92,41 @@ function show(t,c){var m=document.getElementById('msg');m.className=c;m.style.di
 function wait(t,p){document.getElementById('wt').textContent=t;document.getElementById('wp').value=p||0;document.getElementById('wait').className='on';document.getElementById('msg').style.display='none'}
 window.addEventListener('beforeunload',function(e){if(busy){e.preventDefault();e.returnValue=''}});
 function digits(s){return s.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/\D/g,'')}
+// ===== تأكيد الإيميل برمز =====
+var mail={email:'',token:''},cool=0;
+function say(t,c){var m=document.getElementById('mailstate');m.textContent=t;m.className='hint '+(c||'')}
+function mailNow(){return document.getElementById('email').value.trim().toLowerCase()}
+function mailOk(){return !!mail.token&&mail.email===mailNow()}
+function paintMail(){
+ var ok=mailOk(),b=document.getElementById('sendcode');
+ document.getElementById('email').readOnly=ok;
+ b.textContent=ok?'تغيير':cool>0?'انتظر '+cool:'إرسال رمز';b.disabled=!ok&&cool>0;
+ if(ok){document.getElementById('codebox').hidden=true;say('✅ الإيميل مؤكد','good')}
+}
+document.getElementById('sendcode').onclick=async function(){
+ var e=document.getElementById('email');
+ if(mailOk()){mail={email:'',token:''};paintMail();say('اكتب الإيميل الجديد واضغط «إرسال رمز».');e.focus();return}
+ if(!mailNow()||!e.checkValidity()){say('الإيميل مكتوب غلط.','no');e.focus();return}
+ this.disabled=true;say('عم نبعت الرمز...');
+ try{
+  mail={email:mailNow(),token:''};
+  await call('mailCode',{email:mail.email});
+  document.getElementById('codebox').hidden=false;document.getElementById('code').value='';document.getElementById('code').focus();
+  say('بعتنا رمز من 6 أرقام على '+mail.email+'. افتح إيميلك (وشوف Spam) واكتبه هون. صالح 15 دقيقة.');
+  cool=60;var t=setInterval(function(){cool--;if(cool<=0)clearInterval(t);paintMail()},1000);
+ }catch(x){say(x.message,'no')}
+ paintMail();
+};
+document.getElementById('checkcode').onclick=async function(){
+ var c=digits(document.getElementById('code').value);
+ if(c.length!==6){say('الرمز 6 أرقام.','no');return}
+ if(mail.email!==mailNow()){say('غيّرت الإيميل. اضغط «إرسال رمز» من جديد.','no');return}
+ this.disabled=true;
+ try{mail.token=await call('mailCheck',{email:mail.email,code:c});paintMail()}catch(x){say(x.message,'no')}
+ this.disabled=false;
+};
+document.getElementById('code').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();document.getElementById('checkcode').click()}});
+document.getElementById('email').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();if(!mailOk())document.getElementById('sendcode').click()}});
 function done(id,phone){
  try{sessionStorage.setItem('pin_'+id,phone.slice(-4))}catch(e){}
  var url=new URL('order.html#'+id,location.href).href,m=document.getElementById('msg');
@@ -107,7 +145,7 @@ async function call(pub,data){
  if(!r.ok)throw new Error(r.error);
  return r.data;
 }
-var chosen=[],busy=false;
+var HINT=document.getElementById('count').textContent,chosen=[],busy=false;
 var lib=null,results=new Map(),agreed=false;
 function el(tag,text,cls){var x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;return x}
 function loadLib(){
@@ -120,24 +158,26 @@ function inspect(f){
  r.done=(async function(){
   try{
    await loadLib();
-   var c=Ajyal.read(XLSX,new Uint8Array(await f.arrayBuffer()));
+   var c=Ajyal.read(XLSX,new Uint8Array(await f.arrayBuffer()),f.name);
    r.c=c;r.notes=Ajyal.check(c);r.state='ok';
   }catch(e){if(e.user){r.state='bad';r.error=e.message}else{r.state='skip';if(window.console)console.warn(e)}}
   draw();
  })();
 }
-function title(c){return c.cls+' ('+c.sec+') - '+c.subj}
+function title(c){return c.cls+' ('+c.sec+') - '+c.subj+(c.sem===2?' - الفصل الثاني':'')}
 function review(){
- var seen={},groups=[],bad=0,pages=0,twins=0;
+ var seen={},groups=[],bad=0,twins=0,all=[];
  chosen.forEach(function(f,i){
   var r=results.get(f);
   if(r.state==='bad'){bad++;return}
   if(r.state!=='ok')return;
   r.twin=!!seen[r.c.key];if(r.twin){twins++;return}seen[r.c.key]=1;
-  pages+=r.c.pages;
+  all.push(r.c);
   if(r.notes.length)groups.push(r);
  });
- return {groups:groups,bad:bad,twins:twins,pages:pages,count:groups.reduce(function(a,r){return a+r.notes.length},0)};
+ var m=Ajyal.combine(all);
+ if(m.lonely.length)groups.push({notes:m.lonely.map(function(x){return {kind:'طالب موجود بملف فصل واحد بس (نقل، أو الاسم مكتوب مختلف)',text:x.name+' ('+x.c.cls+' '+x.c.sec+'): بالفصل '+(x.sem===1?'الأول':'الثاني')+' بس'}})});
+ return {groups:groups,bad:bad,twins:twins,pages:m.pages,count:groups.reduce(function(a,r){return a+r.notes.length},0)};
 }
 function draw(){
  var ul=document.getElementById('list'),rv=review();ul.textContent='';
@@ -153,12 +193,12 @@ function draw(){
   b.type='button';
   b.onclick=function(){if(busy)return;results.delete(chosen[i]);chosen.splice(i,1);agreed=false;hide();draw()};
   li.appendChild(s);li.appendChild(b);ul.appendChild(li)});
- document.getElementById('count').textContent=chosen.length?'عدد الملفات: '+chosen.length+' (لحد 25). بتقدر تضيف كمان.':'ضيف ملفات كل الشعب، مع بعض أو واحد واحد (لحد 25 ملف).';
+ document.getElementById('count').textContent=chosen.length?'عدد الملفات: '+chosen.length+' (لحد 50). بتقدر تضيف كمان.':HINT;
  var n=document.getElementById('notes');n.textContent='';n.style.display=rv.count?'block':'none';
  if(!rv.count)return;
  n.appendChild(el('strong','في '+rv.count+' ملاحظة على العلامات، راجعها قبل الإرسال:'));
  rv.groups.forEach(function(r){
-  n.appendChild(el('h3',title(r.c)));
+  n.appendChild(el('h3',r.c?title(r.c):'مطابقة الفصلين'));
   var by={};r.notes.forEach(function(x){(by[x.kind]=by[x.kind]||[]).push(x.text)});
   Object.keys(by).forEach(function(k){
    n.appendChild(el('div',k+' ('+by[k].length+'):','kind'));
@@ -175,13 +215,13 @@ document.getElementById('files').addEventListener('change',function(){
  [].slice.call(this.files).forEach(function(f){
   if(!/\.xlsx?$/i.test(f.name)){bad.push(f.name);return}
   if(chosen.some(function(c){return c.name===f.name&&c.size===f.size&&c.lastModified===f.lastModified})){dup++;return}
-  if(chosen.length>=25){over++;return}
+  if(chosen.length>=50){over++;return}
   chosen.push(f);inspect(f)});
  this.value='';agreed=false;hide();draw();
  var m=[];
  if(bad.length)m.push('مش ملف إكسل، ما انضاف: '+bad.join('، '));
  if(dup)m.push('ملف مكرر، ما انضاف مرة ثانية.');
- if(over)m.push('الحد الأقصى 25 ملف.');
+ if(over)m.push('الحد الأقصى 50 ملف.');
  if(m.length)show(m.join('\n'),'err');
 });
 document.getElementById('f').addEventListener('submit',async function(e){
@@ -191,6 +231,7 @@ document.getElementById('f').addEventListener('submit',async function(e){
  if(busy)return;
  var files=chosen.slice();
  if(!files.length){show('ضيف ملفات العلامات أول','err');return}
+ if(!mailOk()){show('أكّد إيميلك أول: اضغط «إرسال رمز» جنب الإيميل، واكتب الرمز اللي بيوصلك.','err');document.getElementById('email').scrollIntoView({block:'center'});return}
  var phone=digits($('phone'));
  if(phone.length<9||phone.length>15){show('رقم الواتساب مكتوب غلط','err');return}
  var years=[$('y1'),$('y2'),$('y3'),$('y4')];
@@ -206,15 +247,15 @@ document.getElementById('f').addEventListener('submit',async function(e){
  if(rv.count&&!agreed){free();hide();document.getElementById('ask').style.display='block';document.getElementById('ask').scrollIntoView({block:'center'});return}
  try{
   wait('عم نجهّز الطلب...',5);
-  var id=await call('start',{teacher:$('teacher')});
+  var id=await call('start',{teacher:$('teacher'),email:mail.email,token:mail.token});
   for(var i=0;i<files.length;i++){
    wait('عم نرفع الملف '+(i+1)+' من '+files.length,10+80*i/files.length);
    await call('file',{id:id,name:files[i].name,data:await b64(files[i])});
   }
   wait('عم نأكّد الطلب...',92);
-  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:phone,consent:true,email:$('email'),confirmed:rv.count?agreed:false,pageNotes:rv.count}});
+  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:phone,consent:true,email:mail.email,token:mail.token,confirmed:rv.count?agreed:false,pageNotes:rv.count}});
   show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة، وبيوصلك إيميل أول ما يجهز.','ok');done(id,phone);
-  document.getElementById('f').reset();chosen=[];results.clear();agreed=false;draw();
+  document.getElementById('f').reset();mail={email:'',token:''};paintMail();say('');chosen=[];results.clear();agreed=false;draw();
  }catch(err){show('صار خطأ: '+err.message,'err')}
  free();document.getElementById('msg').scrollIntoView({block:'center'});
 });
