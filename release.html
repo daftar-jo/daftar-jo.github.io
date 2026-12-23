@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>إرسال ملفات الطباعة</title>
+<style>
+body{font-family:Arial,Tahoma,sans-serif;background:#f3f6fb;margin:0;color:#1d2b3a}
+.box{max-width:640px;margin:18px auto;background:#fff;border-radius:12px;padding:22px;box-shadow:0 2px 10px #0002}
+h1{font-size:22px;margin:0 0 6px}p{margin:6px 0;line-height:1.6}
+[hidden]{display:none!important}
+.mid{text-align:center;padding:16px 0}
+.spin{width:60px;height:60px;margin:0 auto 14px;border:6px solid #cfdcec;border-top-color:#1b6ec2;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+button,.btn{display:block;box-sizing:border-box;width:100%;margin-top:12px;padding:12px;font-size:17px;font-family:inherit;background:#1b6ec2;color:#fff;border:0;border-radius:8px;cursor:pointer;text-align:center;text-decoration:none}
+button:disabled{background:#9ab}
+.alt{background:#fff;color:#1b6ec2;border:1px solid #1b6ec2}
+.hint{font-size:13px;color:#666}
+#pages figure{margin:14px 0 0}#pages img{display:block;width:100%;border:1px solid #cdd6e2}
+#pages figcaption{font-size:13px;color:#555;text-align:center;margin-top:3px}
+#pay{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px;text-align:center}
+#pay code{display:block;margin:8px 0;font-size:26px;font-weight:bold;direction:ltr;letter-spacing:1px;font-family:Arial,sans-serif}
+input{width:100%;box-sizing:border-box;margin-top:10px;padding:10px;font:inherit;font-size:17px;border:1px solid #b8c4d4;border-radius:6px}
+#pin{font-size:28px;text-align:center;letter-spacing:12px}
+#paid{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px}
+textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inherit;font-size:16px;border:1px solid #b8c4d4;border-radius:6px}
+.note{margin-top:14px;padding:12px;border-radius:8px;background:#eef3fb;white-space:pre-line}
+.err{background:#fde7e7;color:#8a1c1c}
+</style></head>
+<body><div class="box">
+<h1>إرسال ملفات الطباعة</h1>
+<div id="load" class="mid"><div class="spin"></div><b id="lt">لحظة...</b></div>
+<div id="main" hidden>
+ <p id="who" class="note"></p>
+ <label>إيميل المعلم:<input id="email" type="email" dir="ltr" maxlength="100"></label>
+ <p id="warn" class="note err" hidden></p>
+ <button type="button" id="go">وصل المبلغ، ابعت الملفات</button>
+ <p class="hint">قبل ما تضغط، تأكد من محفظتك إن المبلغ وصل فعلاً. الإيميل بيوصل للمعلم فوراً وما بيرجع.</p>
+</div>
+<div id="msg" class="note" hidden></div>
+</div>
+<script>
+var API='https://script.google.com/macros/s/AKfycbyKu2QLZng71vcULaKaqw_SEjGnOsgIxIikXHv-uMM79a1JYrQay7ZkUV-w39Ddmsid/exec';
+var part=location.hash.slice(1).split('.'),info=null;
+function $(i){return document.getElementById(i)}
+function say(t,err){$('msg').textContent=t;$('msg').className='note'+(err?' err':'');$('msg').hidden=!t}
+async function call(pub,data){
+ var r;
+ try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub,id:part[0],token:part[1]},data))})).json()}
+ catch(e){throw new Error('ما قدرنا نوصل للخدمة. تأكد من النت وحدّث الصفحة.')}
+ if(!r.ok)throw new Error(r.error);
+ return r.data;
+}
+function result(p){
+ if(p.mailed)say('✅ انبعتت الملفات على '+p.to+' ('+p.at+')');
+ else say('المعلم صار يقدر ينزّل الملفات من صفحة المتابعة، بس الإيميل ما انبعت: '+p.error,true);
+ $('go').textContent='إرسال مرة ثانية';
+}
+(async function(){
+ try{
+  info=await call('releaseInfo');
+  $('who').textContent='المعلم: '+info.teacher+(info.school?'\nالمدرسة: '+info.school:'')+'\nواتساب: '+info.phone+'\nاسم المحوّل: '+(info.payer||'لسا ما كتبه');
+  $('email').value=info.email||'';
+  if(info.answer&&!info.answer.ok){$('warn').textContent='⚠️ المعلم كتب إن في غلط بالدفتر: '+info.answer.text;$('warn').hidden=false}
+  if(info.paid)result(info.paid);
+  $('main').hidden=false;
+ }catch(e){say(e.message,true)}
+ $('load').hidden=true;
+})();
+$('go').onclick=async function(){
+ var again=!!info.paid,to=$('email').value.trim();
+ if(!to){say('اكتب إيميل المعلم.',true);return}
+ if(!confirm((again?'إرسال الملفات مرة ثانية إلى ':'تأكدت إن المبلغ وصل؟ بنبعت الملفات إلى ')+to))return;
+ $('main').hidden=true;$('load').hidden=false;$('lt').textContent='عم نبعت الملفات...';say('');
+ try{info.paid=await call('release',{email:to,again:again});result(info.paid)}catch(e){say(e.message,true)}
+ $('load').hidden=true;$('main').hidden=false;
+};
+</script></body></html>

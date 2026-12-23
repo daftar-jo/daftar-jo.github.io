@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>متابعة دفتر العلامات</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
+<style>
+body{font-family:Arial,Tahoma,sans-serif;background:#f3f6fb;margin:0;color:#1d2b3a}
+.box{max-width:640px;margin:18px auto;background:#fff;border-radius:12px;padding:22px;box-shadow:0 2px 10px #0002}
+h1{font-size:22px;margin:0 0 6px}p{margin:6px 0;line-height:1.6}
+[hidden]{display:none!important}
+.mid{text-align:center;padding:16px 0}
+.spin{width:60px;height:60px;margin:0 auto 14px;border:6px solid #cfdcec;border-top-color:#1b6ec2;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+button,.btn{display:block;box-sizing:border-box;width:100%;margin-top:12px;padding:12px;font-size:17px;font-family:inherit;background:#1b6ec2;color:#fff;border:0;border-radius:8px;cursor:pointer;text-align:center;text-decoration:none}
+button:disabled{background:#9ab}
+.alt{background:#fff;color:#1b6ec2;border:1px solid #1b6ec2}
+.hint{font-size:13px;color:#666}
+.box.wide{max-width:1040px}
+#stage{position:relative;margin-top:12px;background:#5b6675;border-radius:8px;overflow:hidden;perspective:2600px;direction:ltr;touch-action:pan-y pinch-zoom;cursor:pointer}
+#book{position:absolute;top:10px;left:0;transform-style:preserve-3d;transition:transform .7s ease}
+.leaf{position:absolute;top:0;left:0;width:50%;height:100%;transform-origin:right center;transform-style:preserve-3d;transition:transform .7s ease}
+.leaf.over{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;background:#fff;-webkit-backface-visibility:hidden;backface-visibility:hidden;overflow:hidden}
+.face::after{content:'';position:absolute;inset:0;background:linear-gradient(to left,rgba(0,0,0,.28),transparent 6%)}
+.back::after{background:linear-gradient(to right,rgba(0,0,0,.28),transparent 6%)}
+.back{transform:rotateY(180deg)}
+.face img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
+#bar{display:flex;gap:8px;align-items:center;margin-top:10px}#bar button{width:auto;flex:none;margin:0;padding:10px 14px;font-size:15px}#where{flex:1;text-align:center;font-size:15px}
+#names{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#names button{width:auto;margin:0;padding:6px 12px;font-size:15px;background:#eef3fb;color:#1d2b3a}#names .on{background:#1b6ec2;color:#fff}
+#zoom{position:fixed;inset:0;z-index:20;overflow:auto;background:#2b2f36;direction:rtl}#zoom img{display:block;width:max(220vw,1000px);max-width:none}
+#unzoom{position:fixed;z-index:21;bottom:16px;left:16px;width:auto;margin:0}
+@media(min-width:900px){#zoom img{width:1400px;margin:auto}}
+@media(prefers-reduced-motion:reduce){#book,.leaf{transition:none}}
+#pay{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px;text-align:center}
+#pay code{display:block;margin:8px 0;font-size:26px;font-weight:bold;direction:ltr;letter-spacing:1px;font-family:Arial,sans-serif}
+input{width:100%;box-sizing:border-box;margin-top:10px;padding:10px;font:inherit;font-size:17px;border:1px solid #b8c4d4;border-radius:6px}
+#pin{font-size:28px;text-align:center;letter-spacing:12px}
+#paid{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px}
+textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inherit;font-size:16px;border:1px solid #b8c4d4;border-radius:6px}
+.note{margin-top:14px;padding:12px;border-radius:8px;background:#eef3fb;white-space:pre-line}
+.err{background:#fde7e7;color:#8a1c1c}
+</style></head>
+<body><div class="box">
+<h1 id="title">دفتر العلامات</h1>
+<div id="load" class="mid"><div class="spin"></div><b id="lt">لحظة...</b></div>
+
+<form id="lock" hidden>
+ <p>عشان نحمي أسماء الطلاب، اكتب <b>آخر 4 أرقام من رقم الواتساب</b> اللي كتبته بالطلب:</p>
+ <input id="pin" inputmode="numeric" maxlength="4" autocomplete="off" required dir="ltr">
+ <button type="submit" id="open">فتح الدفتر</button>
+</form>
+
+<div id="waiting" class="mid" hidden>
+ <div class="spin"></div><b>دفترك قيد التجهيز ⏳</b>
+ <p>بيجهز خلال 24 ساعة. هاي الصفحة بتتحدّث لحالها، وبتقدر تسكّرها وترجعلها من نفس الرابط.</p>
+</div>
+
+<div id="failed" hidden>
+ <p class="note err">في مشكلة بالملفات وما قدرنا نجهّز الدفتر. نزّل ملفات العلامات من أجيال من جديد وابعت طلب ثاني.</p>
+ <a class="btn" href="./">طلب جديد</a>
+</div>
+
+<div id="ready" hidden>
+ <p>دفترك جاهز ✅ دقّق <b>الغلاف والأسماء والعلامات</b>، وبعدها جاوبنا تحت.</p>
+ <p class="hint">كتابة «نسخة للتدقيق» بتختفي من ملف الطباعة.</p>
+ <div id="stage"><div id="book"></div></div>
+ <div id="bar"><button type="button" id="prev">▶ السابق</button><span id="where"></span><button type="button" id="zin" class="alt" aria-label="تكبير الصفحة">🔍</button><button type="button" id="next">التالي ◀</button></div>
+ <p class="hint">قلّب بإصبعك أو بالأزرار. الصفحات اللي عليها أسماء:</p>
+ <div id="names"></div>
+ <div id="state" class="note" hidden></div>
+ <div id="pay" hidden>
+  <b>السعر: دينار واحد، حوّله على CliQ:</b>
+  <code>HAZEMFE312</code>
+  <button type="button" id="copy" class="alt">📋 نسخ اسم CliQ</button>
+  <div id="claimBox">
+   <p>بعد ما تحوّل، اكتب <b>اسم صاحب الحساب اللي حوّلت منه</b> عشان نعرف حوالتك:</p>
+   <input id="payer" maxlength="80" placeholder="الاسم زي ما هو بالبنك أو المحفظة">
+   <button type="button" id="claim">حوّلت المبلغ</button>
+  </div>
+  <p id="claimed" class="note" hidden></p>
+ </div>
+ <div id="paid" hidden>
+  <b>وصل المبلغ، شكراً 🌷 هاي ملفات الطباعة:</b>
+  <button type="button" data-f="print">⬇️ ملف الطباعة</button>
+  <button type="button" data-f="cover">⬇️ الجلدة</button>
+  <button type="button" data-f="guide">⬇️ تعليمات الطباعة</button>
+  <p id="mailed" class="hint"></p>
+ </div>
+ <div id="choose">
+  <button type="button" id="good">الدفتر صحيح، بدي أدفع</button>
+  <button type="button" id="wrong" class="alt">في غلط</button>
+ </div>
+ <div id="fix" hidden>
+  <textarea id="text" rows="4" maxlength="600" placeholder="اكتب شو الغلط ووين (الصف، اسم الطالب...)"></textarea>
+  <button type="button" id="send">إرسال الملاحظة</button>
+  <p class="hint">إذا الغلط بالعلامات نفسها، عدّلها على أجيال و<a href="./">ابعت طلب جديد</a> بكل الملفات.</p>
+ </div>
+</div>
+<div id="msg" class="note err" hidden></div>
+</div>
+<div id="zoom" hidden></div><button type="button" id="unzoom" hidden>✕ إغلاق</button>
+<script>
+var API='https://script.google.com/macros/s/AKfycbyKu2QLZng71vcULaKaqw_SEjGnOsgIxIikXHv-uMM79a1JYrQay7ZkUV-w39Ddmsid/exec';
+var id=location.hash.slice(1),IMG=null,FILLED=[],timer=0,pin='';
+try{pin=sessionStorage.getItem('pin_'+id)||''}catch(e){}
+function $(i){return document.getElementById(i)}
+function only(s){['load','lock','waiting','failed','ready'].forEach(function(i){$(i).hidden=i!==s})}
+function fail(t){$('msg').textContent=t||'';$('msg').hidden=!t}
+async function call(pub,data){
+ var r;
+ try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub,id:id,pin:pin},data))})).json()}
+ catch(e){var x=new Error('ما قدرنا نوصل للخدمة. تأكد من النت.');x.net=true;throw x}
+ if(!r.ok)throw new Error(r.error);
+ return r.data;
+}
+function again(){clearTimeout(timer);timer=setTimeout(function(){if(document.hidden)again();else check()},25000)}
+async function check(){
+ try{
+  var v=await call('view');fail('');
+  if(v.locked&&v.state!=='wait'){only('lock');$('pin').focus();return}
+  if(v.teacher)$('title').textContent='دفتر علامات: '+v.teacher;
+  if(v.state==='wait'){only('waiting');again();return}
+  if(v.state==='error'){only('failed');return}
+  if(!IMG){
+   only('load');$('lt').textContent='دفترك جاهز، عم نفتحه...';
+   var h=await call('preview');
+   var a=h.indexOf('const IMG=')+10,b=h.indexOf('];',a)+1,f=h.match(/const FILLED=(\[[^\]]*\])/);
+   IMG=JSON.parse(h.slice(a,b));FILLED=f?JSON.parse(f[1]):[];
+  }
+  document.querySelector('.box').classList.add('wide');only('ready');if(!B.leaves.length)buildBook();answered(v);
+ }catch(e){
+  if(e.message==='PIN'){pin='';only('lock');fail('الرقم غلط. جرّب مرة ثانية.');$('pin').value='';$('pin').focus();return}
+  fail(e.message);
+  if(e.net){$('lt').textContent='بنجرّب مرة ثانية...';again()}else only('');
+ }
+}
+// ===== دفتر بيتقلّب: على الشاشة العريضة صفحتين، وعلى الموبايل صفحة وحدة =====
+var B={page:1,W:0,two:false,leaves:[]};
+function buildBook(){
+ var book=$('book');
+ for(var k=0;k<24;k++){
+  var l=document.createElement('div');l.className='leaf';
+  [2*k+1,2*k+2].forEach(function(n,s){var f=document.createElement('div'),im=new Image();f.className='face'+(s?' back':'');im.alt='صفحة '+n;im.draggable=false;im.dataset.n=n;f.appendChild(im);l.appendChild(f)});
+  book.appendChild(l);B.leaves.push(l);
+ }
+ var g=$('names');
+ [1].concat(FILLED).forEach(function(n){var b=document.createElement('button');b.type='button';b.dataset.p=n;b.textContent=n===1?'الغلاف':n;b.onclick=function(){turn(n)};g.appendChild(b)});
+ layout();
+}
+function layout(){
+ var w=$('stage').clientWidth;if(!w||!B.leaves.length)return;
+ B.two=w>=680;
+ B.W=Math.floor(Math.min(B.two?w/2-12:w-20,(innerHeight*(B.two?.8:.86))/1.414));
+ var h=Math.round(B.W*1.414);
+ $('stage').style.height=h+20+'px';$('book').style.width=2*B.W+'px';$('book').style.height=h+'px';
+ $('book').style.transition='none';turn(B.page);void $('book').offsetWidth;$('book').style.transition='';
+}
+function turn(p){
+ p=Math.max(1,Math.min(48,p));B.page=p;
+ var s=Math.floor(p/2),w=$('stage').clientWidth,x;      // s: كم ورقة مقلوبة
+ B.leaves.forEach(function(l,i){
+  l.classList.toggle('over',i<s);l.style.zIndex=i<s?i+1:24-i;
+  if(Math.abs(i-s)<3)[].forEach.call(l.querySelectorAll('img'),function(m){if(!m.src)m.src=IMG[m.dataset.n]});
+ });
+ if(B.two)x=w/2-B.W+(s===0?B.W/2:s===24?-B.W/2:0);
+ else x=(w-B.W)/2-(p%2?0:B.W);
+ $('book').style.transform='translateX('+x+'px)';
+ $('where').textContent=p===1?'الغلاف':p===48?'الغلاف الخلفي':B.two?'صفحة '+2*s+' و '+(2*s+1):'صفحة '+p+' من 48';
+ $('prev').disabled=p===1;$('next').disabled=p===48;
+ [].forEach.call($('names').children,function(b){var n=+b.dataset.p;b.className=n===p||(B.two&&Math.floor(n/2)===s)?'on':''});
+}
+function next(){turn(B.two?(B.page===1?2:Math.floor(B.page/2)*2+2):B.page+1)}
+function prev(){turn(B.two?Math.floor(B.page/2)*2-1:B.page-1)}
+function zoom(){
+ var n=B.page,z=$('zoom');z.textContent='';
+ var im=new Image();im.src=IMG[n];z.appendChild(im);z.hidden=false;
+ requestAnimationFrame(function(){z.scrollLeft=0;z.scrollTop=0});
+}
+function answered(v){
+ var a=v.answer,c=v.claim,p=v.paid;
+ $('paid').hidden=!p;$('choose').hidden=!!p;
+ if(p)$('mailed').textContent=p.mailed?'وانبعتت كمان على إيميلك '+p.to+'. إذا ما لقيتها شوف مجلد Spam.':'';
+ $('claimBox').hidden=!!c;$('claimed').hidden=!c;
+ if(c)$('claimed').textContent='وصلنا إنك حوّلت من حساب «'+c.payer+'» ✅\nأول ما نتأكد من المبلغ، بتطلع هون ملفات الطباعة وبتنبعت على '+v.email+'.';
+ if(c&&!p)again();
+ $('pay').hidden=!(a&&a.ok)||!!p;$('state').hidden=!a;
+ $('good').hidden=!!(a&&a.ok);
+ if(a)$('state').textContent=a.ok?'وصلنا إن الدفتر صحيح ✅':'وصلتنا ملاحظتك، وبنتواصل معك:\n«'+a.text+'»';
+}
+async function send(btn,pub,data){
+ btn.disabled=true;fail('');
+ try{answered(await call(pub,data));$('fix').hidden=true;($('pay').hidden?$('state'):$('pay')).scrollIntoView({block:'center',behavior:'smooth'})}
+ catch(e){fail(e.message)}
+ btn.disabled=false;
+}
+$('next').onclick=next;$('prev').onclick=prev;
+$('zin').onclick=function(){zoom();$('unzoom').hidden=false};
+$('unzoom').onclick=function(){$('zoom').hidden=true;this.hidden=true};
+(function(){
+ var st=$('stage'),x0=0,y0=0,moved=false;
+ st.addEventListener('pointerdown',function(e){x0=e.clientX;y0=e.clientY;moved=false});
+ st.addEventListener('pointerup',function(e){
+  var dx=e.clientX-x0,dy=e.clientY-y0;
+  if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)){moved=true;if(dx>0)next();else prev()}
+ });
+ st.addEventListener('click',function(e){if(moved)return;var r=st.getBoundingClientRect();if(e.clientX<r.left+r.width/2)next();else prev()});
+})();
+addEventListener('resize',layout);
+addEventListener('keydown',function(e){if(/INPUT|TEXTAREA/.test(e.target.tagName)||$('ready').hidden)return;if(e.key==='ArrowLeft')next();if(e.key==='ArrowRight')prev();if(e.key==='Escape')$('unzoom').click()});
+$('good').onclick=function(){send(this,'answer',{ok:true})};
+$('wrong').onclick=function(){$('fix').hidden=false;$('text').focus()};
+$('send').onclick=function(){var t=$('text').value.trim();if(!t){fail('اكتب شو الغلط.');return}send(this,'answer',{ok:false,text:t})};
+$('claim').onclick=function(){var t=$('payer').value.trim();if(t.length<3){fail('اكتب اسم صاحب الحساب اللي حوّلت منه.');return}send(this,'claim',{payer:t})};
+$('lock').onsubmit=function(e){
+ e.preventDefault();
+ pin=$('pin').value.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/\D/g,'');
+ if(pin.length!==4){fail('اكتب 4 أرقام.');return}
+ fail('');only('load');$('lt').textContent='لحظة...';
+ check().then(function(){if(pin)try{sessionStorage.setItem('pin_'+id,pin)}catch(e){}});
+};
+[].forEach.call(document.querySelectorAll('[data-f]'),function(b){b.onclick=async function(){
+ var old=b.textContent;b.disabled=true;b.textContent='عم ننزّل الملف...';fail('');
+ try{
+  var r=await call('download',{which:b.dataset.f}),s=atob(r.data),u=new Uint8Array(s.length);
+  for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/pdf'}));a.download=r.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},60000);
+ }catch(e){fail(e.message)}
+ b.disabled=false;b.textContent=old;
+}});
+$('copy').onclick=function(){var b=this;navigator.clipboard.writeText('HAZEMFE312').then(function(){b.textContent='✅ انتسخ'},function(){prompt('انسخ:','HAZEMFE312')})};
+if(/^[\w-]{20,}$/.test(id))check();else{only('');fail('الرابط ناقص. افتح الرابط كامل زي ما نسخته.')}
+</script></body></html>
