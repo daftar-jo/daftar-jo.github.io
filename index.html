@@ -99,7 +99,7 @@ function done(id,phone){
  d.appendChild(a);d.appendChild(b);m.appendChild(d);
 }
 function b64(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(file)})}
-var API='https://script.google.com/macros/s/AKfycbyKu2QLZng71vcULaKaqw_SEjGnOsgIxIikXHv-uMM79a1JYrQay7ZkUV-w39Ddmsid/exec';
+var API='https://script.google.com/macros/s/AKfycbxJpgJpBQC3QpD71SgnYxpWY_RGdyUH_RifZNVLjKdWxzPezKCxamL5HomDFVuqsrby/exec';
 async function call(pub,data){
  var r;
  try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub},data))})).json()}
