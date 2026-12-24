@@ -31,10 +31,10 @@ button:disabled{background:#9ab}
 .face img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
 #bar{display:flex;gap:8px;align-items:center;margin-top:10px}#bar button{width:auto;flex:none;margin:0;padding:10px 14px;font-size:15px}#where{flex:1;text-align:center;font-size:15px}
 #names{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#names button{width:auto;margin:0;padding:6px 12px;font-size:15px;background:#eef3fb;color:#1d2b3a}#names .on{background:#1b6ec2;color:#fff}
-#zoom{position:fixed;inset:0;z-index:20;overflow:auto;background:#2b2f36;direction:rtl}#zoom canvas{display:block;width:max(220vw,1000px);max-width:none}
+#zoom{position:fixed;inset:0;z-index:20;overflow:auto;background:#2b2f36;direction:rtl}#zoom canvas{display:block;max-width:none;margin:0 auto 72px}
 #stage,#zoom{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-#unzoom{position:fixed;z-index:21;bottom:16px;left:16px;width:auto;margin:0}
-@media(min-width:900px){#zoom canvas{width:1400px;margin:auto}}
+#zbar{position:fixed;z-index:21;bottom:0;left:0;right:0;display:flex;gap:6px;align-items:center;justify-content:center;padding:8px;background:#1d2b3a;color:#fff}
+#zbar button{width:auto;min-width:44px;min-height:44px;margin:0;padding:8px 10px;font-size:15px}#zwhere{flex:0 1 90px;text-align:center;font-size:14px}
 @media(prefers-reduced-motion:reduce){#book,.leaf{transition:none}}
 #pay{margin-top:16px;padding:16px;background:#e3f6e6;border-radius:10px;text-align:center}
 #pay code{display:block;margin:8px 0;font-size:26px;font-weight:bold;direction:ltr;letter-spacing:1px;font-family:Arial,sans-serif}
@@ -67,8 +67,15 @@ textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inhe
 </div>
 
 <div id="ready" hidden>
- <p>دفترك جاهز ✅ دقّق <b>الغلاف والأسماء والعلامات</b>، وبعدها جاوبنا تحت.</p>
- <p class="hint">كتابة «نسخة للتدقيق» بتختفي من ملف الطباعة.</p>
+ <div id="paid" hidden>
+  <b>وصل المبلغ، شكراً 🌷 هاي ملفات الطباعة:</b>
+  <button type="button" data-f="print">⬇️ ملف الطباعة</button>
+  <button type="button" data-f="cover">⬇️ الجلدة</button>
+  <button type="button" data-f="guide">⬇️ تعليمات الطباعة</button>
+  <p id="mailed" class="hint"></p>
+ </div>
+ <div id="intro"><p>دفترك جاهز ✅ دقّق <b>الغلاف والأسماء والعلامات</b>، وبعدها جاوبنا تحت.</p>
+ <p class="hint">كتابة «نسخة للتدقيق» بتختفي من ملف الطباعة.</p></div>
  <div id="stage"><div id="book"></div></div>
  <div id="bar"><button type="button" id="prev">▶ السابق</button><span id="where"></span><button type="button" id="zin" class="alt" aria-label="تكبير الصفحة">🔍</button><button type="button" id="next">التالي ◀</button></div>
  <p class="hint">قلّب بإصبعك أو بالأزرار. الصفحات اللي عليها أسماء:</p>
@@ -85,13 +92,6 @@ textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inhe
   </div>
   <p id="claimed" class="note" hidden></p>
  </div>
- <div id="paid" hidden>
-  <b>وصل المبلغ، شكراً 🌷 هاي ملفات الطباعة:</b>
-  <button type="button" data-f="print">⬇️ ملف الطباعة</button>
-  <button type="button" data-f="cover">⬇️ الجلدة</button>
-  <button type="button" data-f="guide">⬇️ تعليمات الطباعة</button>
-  <p id="mailed" class="hint"></p>
- </div>
  <div id="choose">
   <button type="button" id="good">الدفتر صحيح، بدي أدفع</button>
   <button type="button" id="wrong" class="alt">في غلط</button>
@@ -103,8 +103,10 @@ textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;font:inhe
  </div>
 </div>
 <div id="msg" class="note err" hidden></div>
+<p class="hint contact">عندك سؤال أو مشكلة؟ ابعتلنا على <a href="mailto:daftarjo.service@gmail.com" dir="ltr">daftarjo.service@gmail.com</a></p>
 </div>
-<div id="zoom" hidden></div><button type="button" id="unzoom" hidden>✕ إغلاق</button>
+<div id="zoom" hidden></div>
+<div id="zbar" hidden><button type="button" id="zprev">السابق</button><button type="button" id="znext">التالي</button><span id="zwhere"></span><button type="button" id="zout" aria-label="تصغير">−</button><button type="button" id="zmore" aria-label="تكبير أكثر">+</button><button type="button" id="unzoom">✕ إغلاق</button></div>
 <script>
 var API='https://script.google.com/macros/s/AKfycbxJpgJpBQC3QpD71SgnYxpWY_RGdyUH_RifZNVLjKdWxzPezKCxamL5HomDFVuqsrby/exec';
 var id=location.hash.slice(1),IMG=null,FILLED=[],timer=0,pin='';
@@ -177,20 +179,59 @@ function turn(p){
 }
 function next(){turn(B.two?(B.page===1?2:Math.floor(B.page/2)*2+2):B.page+1)}
 function prev(){turn(B.two?Math.floor(B.page/2)*2-1:B.page-1)}
-function zoom(){
- var n=B.page,z=$('zoom');z.textContent='';
- var im=new Image(),c=document.createElement('canvas');im.onload=function(){c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0)};im.src=IMG[n];z.appendChild(c);z.hidden=false;
- requestAnimationFrame(function(){z.scrollLeft=0;z.scrollTop=0});
+// ===== التكبير: بيقص الهوامش والفراغ اللي بين الاسم والعلامات، فبيطلع سطر الطالب كامل على عرض الشاشة =====
+var Z={k:1};
+function slices(c,n){
+ var W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,col=new Array(W).fill(0),x,y;
+ function dark(x,y,t){var i=(y*W+x)*4;return Math.max(d[i],d[i+1],d[i+2])<(t||130)}       // العلامة المائية فاتحة، ما بتنحسب
+ for(x=0;x<W;x++)for(y=0;y<H;y++)if(dark(x,y))col[x]++;
+ var l=0,r=W-1;while(l<W&&col[l]<4)l++;while(r>l&&col[r]<4)r--;
+ if(r-l<W*.4)return [[0,W]];
+ l=Math.max(0,l-8);r=Math.min(W,r+8);
+ if(FILLED.indexOf(n)<0)return [[l,r]];
+ // جسم الجدول تحت سطر النسب. العمود الفاضي: ولا نقطة حبر غير خطوط السطور، عشان ما ينقص أي حرف من اسم
+ var top=Math.round(H*.3),bot=Math.round(H*.93),line=[],best=[0,0],from=-1,k;
+ for(y=top-2;y<bot+2;y++){for(k=0,x=l;x<r;x++)if(dark(x,y,165))k++;if(k>(r-l)*.4)for(k=-2;k<3;k++)line[y+k]=1}
+ function blank(x){for(var y=top;y<bot;y++)if(!line[y]&&dark(x,y,165))return false;return true}
+ for(x=Math.round(W*.3);x<=r;x++){
+  if(x<r&&blank(x)){if(from<0)from=x}
+  else{if(from>=0&&x-from>best[1]-best[0])best=[from,x];from=-1}
+ }
+ return best[1]-best[0]<W*.08?[[l,r]]:[[l,best[0]+10],[best[1]-14,r]];
 }
+function zoom(){
+ var n=B.page,z=$('zoom'),im=new Image();
+ im.onload=function(){
+  var c=document.createElement('canvas'),o=document.createElement('canvas'),g,x=0;
+  c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0);
+  var p=slices(c,n);
+  o.width=p.reduce(function(a,s){return a+s[1]-s[0]},0);o.height=c.height;g=o.getContext('2d');
+  p.forEach(function(s,i){
+   g.drawImage(c,s[0],0,s[1]-s[0],c.height,x,0,s[1]-s[0],c.height);x+=s[1]-s[0];
+   if(i<p.length-1){g.strokeStyle='#1b6ec2';g.setLineDash([5,5]);g.beginPath();g.moveTo(x,0);g.lineTo(x,c.height);g.stroke()}
+  });
+  z.textContent='';z.appendChild(o);z.hidden=$('zbar').hidden=false;size();z.scrollTop=0;
+ };
+ im.src=IMG[n];
+ $('zwhere').textContent=n===1?'الغلاف':'صفحة '+n;$('zprev').disabled=n===1;$('znext').disabled=n===48;
+}
+function size(){
+ var c=$('zoom').firstChild;if(!c)return;
+ c.style.width=Math.round(Math.min($('zoom').clientWidth,1000)*Z.k)+'px';
+ $('zout').disabled=Z.k<=1;$('zmore').disabled=Z.k>=3;
+}
+function step(d){turn(B.page+d);zoom()}
+function unzoom(){$('zoom').hidden=$('zbar').hidden=true;$('zoom').textContent='';Z.k=1}
 function answered(v){
- var a=v.answer,c=v.claim,p=v.paid;
- $('paid').hidden=!p;$('choose').hidden=!!p;
+ var a=v.answer,c=v.claim,p=v.paid,fresh=p&&$('paid').hidden;
+ $('paid').hidden=!p;$('choose').hidden=$('intro').hidden=!!p;
  if(p)$('mailed').textContent=p.mailed?'وانبعتت كمان على إيميلك '+p.to+'. إذا ما لقيتها شوف مجلد Spam.':'';
  $('claimBox').hidden=!!c;$('claimed').hidden=!c;
  if(c)$('claimed').textContent='وصلنا إنك حوّلت من حساب «'+c.payer+'» ✅\nأول ما نتأكد من المبلغ، بتطلع هون ملفات الطباعة وبتنبعت على '+v.email+'.';
  if(c&&!p)again();
- $('pay').hidden=!(a&&a.ok)||!!p;$('state').hidden=!a;
+ $('pay').hidden=!(a&&a.ok)||!!p;$('state').hidden=!a||!!p;
  $('good').hidden=!!(a&&a.ok);
+ if(fresh)scrollTo(0,0);      // ملفات الطباعة أول إشي بالصفحة
  if(a)$('state').textContent=a.ok?'وصلنا إن الدفتر صحيح ✅':'وصلتنا ملاحظتك، وبنتواصل معك:\n«'+a.text+'»';
 }
 async function send(btn,pub,data){
@@ -200,8 +241,9 @@ async function send(btn,pub,data){
  btn.disabled=false;
 }
 $('next').onclick=next;$('prev').onclick=prev;
-$('zin').onclick=function(){zoom();$('unzoom').hidden=false};
-$('unzoom').onclick=function(){$('zoom').hidden=true;this.hidden=true};
+$('zin').onclick=zoom;$('unzoom').onclick=unzoom;
+$('znext').onclick=function(){step(1)};$('zprev').onclick=function(){step(-1)};
+$('zmore').onclick=function(){Z.k=Math.min(3,Z.k+.5);size()};$('zout').onclick=function(){Z.k=Math.max(1,Z.k-.5);size()};
 (function(){
  var st=$('stage'),x0=0,y0=0,moved=false;
  st.addEventListener('pointerdown',function(e){x0=e.clientX;y0=e.clientY;moved=false});
@@ -214,8 +256,8 @@ $('unzoom').onclick=function(){$('zoom').hidden=true;this.hidden=true};
 // نسخة التدقيق للعرض بس: بدون كبسة يمين، أو سحب، أو حفظ، أو طباعة (ملفات الطباعة بتنزل بعد الدفع)
 ['contextmenu','dragstart'].forEach(function(n){document.addEventListener(n,function(e){if(!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()})});
 document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&/^[spu]$/i.test(e.key)||(e.ctrlKey||e.metaKey)&&['KeyS','KeyP','KeyU'].indexOf(e.code)>=0)e.preventDefault()},true);
-addEventListener('resize',layout);
-addEventListener('keydown',function(e){if(/INPUT|TEXTAREA/.test(e.target.tagName)||$('ready').hidden)return;if(e.key==='ArrowLeft')next();if(e.key==='ArrowRight')prev();if(e.key==='Escape')$('unzoom').click()});
+addEventListener('resize',function(){layout();size()});
+addEventListener('keydown',function(e){if(/INPUT|TEXTAREA/.test(e.target.tagName)||$('ready').hidden)return;var z=!$('zoom').hidden;if(e.key==='ArrowLeft')z?B.page<48&&step(1):next();if(e.key==='ArrowRight')z?B.page>1&&step(-1):prev();if(e.key==='Escape')unzoom()});
 $('good').onclick=function(){send(this,'answer',{ok:true})};
 $('wrong').onclick=function(){$('fix').hidden=false;$('text').focus()};
 $('send').onclick=function(){var t=$('text').value.trim();if(!t){fail('اكتب شو الغلط.');return}send(this,'answer',{ok:false,text:t})};

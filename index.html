@@ -21,6 +21,7 @@ button:disabled{background:#9ab}
 #msg{margin-top:14px;padding:10px;border-radius:6px;display:none;font-size:15px;white-space:pre-line}
 .ok{background:#e3f6e6;color:#14602a}.err{background:#fde7e7;color:#8a1c1c}.work{background:#eef3fb}
 .hp{display:none}
+.price{margin:0 0 16px;padding:10px 12px;background:#e3f6e6;color:#14602a;border-radius:8px;font-size:15px;line-height:1.6}
 .agree{display:flex;gap:8px;align-items:flex-start;font-weight:normal;margin-top:16px}.agree input{width:20px;height:20px;flex:none;margin:0}
 .side{display:flex;gap:8px;margin-top:4px}.side[hidden]{display:none}.side input{flex:1;min-width:0}.side button{width:auto;flex:none;margin:0;padding:9px 14px;font-size:15px}
 #mailstate.good{color:#14602a;font-weight:bold}#mailstate.no{color:#8a1c1c}
@@ -49,6 +50,7 @@ button:disabled{background:#9ab}
 <body><div class="box">
 <h1>دفتر العلامات الجاهز للطباعة</h1>
 <p class="sub">ارفع ملفات العلامات من نظام أجيال وبنجهزلك الدفتر. <b>دفترك بيجهز خلال 24 ساعة.</b></p>
+<p class="price"><b>السعر: دينار واحد.</b> بتدفع بعد ما تشوف دفترك وتتأكد إنه صحيح.</p>
 <form id="f">
 <label>اسم المعلم *</label><input id="teacher" required maxlength="60">
 <label>المدرسة</label><input id="school" maxlength="80">
@@ -84,6 +86,7 @@ button:disabled{background:#9ab}
 <button type="button" id="no">بدي أعدّل العلامات</button></div>
 <div id="msg"></div>
 <p class="hint">ملفاتك فيها أسماء طلاب، وبنستخدمها لعمل دفترك بس، وبنحذفها بعد 14 يوم، وبتنمسح نهائياً من سلة المحذوفات خلال 30 يوم بعدها.</p>
+<p class="hint contact">عندك سؤال أو مشكلة؟ ابعتلنا على <a href="mailto:daftarjo.service@gmail.com" dir="ltr">daftarjo.service@gmail.com</a></p>
 </div>
 <div id="wait" role="status" aria-live="polite"><div><i></i><b id="wt"></b><small>لا تسكّر الصفحة</small><progress id="wp" max="100" value="0"></progress></div></div>
 <script src="check.js"></script>
@@ -141,9 +144,22 @@ var API='https://script.google.com/macros/s/AKfycbxJpgJpBQC3QpD71SgnYxpWY_RGdyUH
 async function call(pub,data){
  var r;
  try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub},data))})).json()}
- catch(e){throw new Error('ما قدرنا نوصل للخدمة. تأكد من النت وجرّب مرة ثانية.')}
+ catch(e){var x=new Error('ما قدرنا نوصل للخدمة. تأكد من النت وجرّب مرة ثانية.');x.net=true;throw x}
  if(!r.ok)throw new Error(r.error);
  return r.data;
+}
+// الملف بيتجرّب 3 مرات لحاله إذا النت قطع لحظة
+async function sendFile(data){
+ for(var n=1;;n++){
+  try{return await call('file',data)}catch(e){if(!e.net||n===3)throw e}
+  await new Promise(function(r){setTimeout(r,2000*n)});
+ }
+}
+// طلب ما كمل بسبب النت: المحاولة الجاي بتكمّل عليه، وما بتنحسب طلب جديد
+var pending=null;
+function resume(email,files){
+ if(pending&&(pending.email!==email||pending.sent.some(function(f){return files.indexOf(f)<0})))pending=null;
+ return pending;
 }
 var HINT=document.getElementById('count').textContent,chosen=[],busy=false;
 var lib=null,results=new Map(),agreed=false;
@@ -247,16 +263,24 @@ document.getElementById('f').addEventListener('submit',async function(e){
  if(rv.count&&!agreed){free();hide();document.getElementById('ask').style.display='block';document.getElementById('ask').scrollIntoView({block:'center'});return}
  try{
   wait('عم نجهّز الطلب...',5);
-  var id=await call('start',{teacher:$('teacher'),email:mail.email,token:mail.token});
+  if(!resume(mail.email,files))pending={id:await call('start',{teacher:$('teacher'),email:mail.email,token:mail.token}),email:mail.email,sent:[],closing:false};
+  var id=pending.id;
   for(var i=0;i<files.length;i++){
+   if(pending.sent.indexOf(files[i])>=0)continue;
    wait('عم نرفع الملف '+(i+1)+' من '+files.length,10+80*i/files.length);
-   await call('file',{id:id,name:files[i].name,data:await b64(files[i])});
+   if(pending.closing)throw new Error('الطلب السابق ممكن يكون وصل. حدّث الصفحة وابعت طلب جديد بكل الملفات.');
+   await sendFile({id:id,name:files[i].name,data:await b64(files[i])});
+   pending.sent.push(files[i]);
   }
   wait('عم نأكّد الطلب...',92);
-  await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:phone,consent:true,email:mail.email,token:mail.token,confirmed:rv.count?agreed:false,pageNotes:rv.count}});
+  var closing=pending.closing;pending.closing=true;
+  try{await call('finish',{id:id,meta:{teacher:$('teacher'),school:$('school'),district:$('district'),years:years,font:$('font'),size:$('size'),phone:phone,consent:true,email:mail.email,token:mail.token,confirmed:rv.count?agreed:false,pageNotes:rv.count}})}
+  catch(e){if(!e.net)pending.closing=closing;if(!(closing&&/انبعت من قبل/.test(e.message)))throw e}   // الطلب وصل قبل، بس الرد ضاع
+  pending=null;
   show('وصلنا طلبك ✅\nدفترك بيجهز خلال 24 ساعة، وبيوصلك إيميل أول ما يجهز.','ok');done(id,phone);
   document.getElementById('f').reset();mail={email:'',token:''};paintMail();say('');chosen=[];results.clear();agreed=false;draw();
- }catch(err){show('صار خطأ: '+err.message,'err')}
+ }catch(err){if(/مش صالح/.test(err.message))pending=null;
+  show('صار خطأ: '+err.message+(err.net&&pending&&pending.sent.length?'\nالملفات اللي ارتفعت محفوظة ('+pending.sent.length+' من '+files.length+'). اضغط «إرسال الطلب» وبنكمّل من عندها، بس لا تسكّر الصفحة.':''),'err')}
  free();document.getElementById('msg').scrollIntoView({block:'center'});
 });
 </script></body></html>
