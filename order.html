@@ -118,7 +118,7 @@ async function call(pub,data){
  var r;
  try{r=await(await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({pub:pub,id:id,pin:pin},data))})).json()}
  catch(e){var x=new Error('ما قدرنا نوصل للخدمة. تأكد من النت.');x.net=true;throw x}
- if(!r.ok)throw new Error(r.error);
+ if(!r.ok){var y=new Error(r.error);y.net=!!r.retry;throw y}      // retry: عطل مؤقت، بنعيد لحالنا
  return r.data;
 }
 function again(){clearTimeout(timer);timer=setTimeout(function(){if(document.hidden)again();else check()},25000)}
